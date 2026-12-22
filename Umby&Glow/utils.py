@@ -1,3 +1,9 @@
+def boxed(v):
+    # Viper code must pass numbers through this before storing them on an object.
+    # Some firmwares (e.g. ThumbyOne) store viper ints as raw machine words,
+    # which corrupts the attribute. Calling any Python function converts them.
+    return v
+
 @micropython.viper
 def abs(v: int) -> int:
     m = v >> 31
