@@ -4,6 +4,7 @@ from monsters import *
 import gc
 from utils import *
 from array import array
+from engine import freq # Used by script.txt for the final boss
 _buf = array('l', [0, 0, 0, 0, 0, 0, 0, 0])
 import engine_io
 def bR():

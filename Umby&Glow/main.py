@@ -15,7 +15,7 @@
 
 import engine_main
 
-from machine import freq
+from engine import freq # Unlike machine.freq, this keeps the audio in tune
 freq(200000000)
 
 from sys import path
