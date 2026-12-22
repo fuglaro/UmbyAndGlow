@@ -1,5 +1,5 @@
 from array import array
-from utils import ihash
+from utils import ihash, boxed
 from display import display_buffer, borders
 import display
 from engine_io import rumble
@@ -287,7 +287,7 @@ class Tape:
         # Vertical offset
         y -= 20
         # Shake
-        display.shake = t//2%(int(self.cam_shake)+1)*(1 if y<12 else -1)
+        display.shake = boxed(t//2%(int(self.cam_shake)+1)*(1 if y<12 else -1))
 
     @micropython.viper
     def write(self, layer: int, text, x: int, y: int):

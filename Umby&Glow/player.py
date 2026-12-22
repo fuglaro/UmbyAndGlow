@@ -1,7 +1,7 @@
 from machine import Pin, reset
 from math import sqrt, floor
 from audio import *
-from utils import sinco
+from utils import sinco, boxed
 
 _FPS = const(60)
 
@@ -113,31 +113,31 @@ class Player:
             | int(self._air)*64)
         buf[12] = int(self._boom_x) - px
         buf[13] = int(self._boom_y)
-        self._boom_x = self._boom_y = 0 # reset last explosion (consumed)
+        self._boom_x = self._boom_y = boxed(0) # reset last explosion (consumed)
 
     @micropython.viper
     def port_in(self, buf: ptr8) -> int:
         px = buf[0]<<24 | buf[1]<<16 | buf[2]<<8 | buf[3]
         m = buf[11]
         if m&16:
-            self.rocket_x = buf[12] + px
-            self.rocket_y = buf[13]
+            self.rocket_x = boxed(buf[12] + px)
+            self.rocket_y = boxed(buf[13])
             self.detonate(buf[12])
-        self.mode = buf[4]
-        self.x = buf[5] + px
-        self.y = buf[6]
+        self.mode = boxed(buf[4])
+        self.x = boxed(buf[5] + px)
+        self.y = boxed(buf[6])
         rx = buf[7] + px
         ry = buf[8]
-        self.rocket_x = rx
-        self.rocket_y = ry
-        self._hx = buf[9] + px
-        self._hy = buf[10] - 32
-        self.dir = (1 if m&1 else -1)
-        self.rocket_on = (m&2)
+        self.rocket_x = boxed(rx)
+        self.rocket_y = boxed(ry)
+        self._hx = boxed(buf[9] + px)
+        self._hy = boxed(buf[10] - 32)
+        self.dir = boxed(1 if m&1 else -1)
+        self.rocket_on = boxed(m&2)
         rdir = 1 if m&4 else -1
-        self._rdir = rdir
-        self._moving = (m&8)
-        self._air = (m&64)
+        self._rdir = boxed(rdir)
+        self._moving = boxed(m&8)
+        self._air = boxed(m&64)
         if m&32: # Leave rocket trail
             _draw_trail(self._tp.draw_tape, rx, ry, rdir)
         return px + 72
@@ -189,16 +189,16 @@ class Player:
         m = int(bool(self._mons.num))
         # Horizontal super powers
         if x < p-50:
-            self._x = (p-50)*256
+            self._x = boxed((p-50)*256)
         # Vertical super powers
         if y < 3:
-            self._y = 2304
+            self._y = boxed(2304)
         elif y > 63:
-            self._y = 16128
+            self._y = boxed(16128)
         if mode == 0: # Umby
             # Vertical jump super powers
             if y > 63:
-                self._y_vel = -65536
+                self._y_vel = boxed(-65536)
             # Horizontal walking, rocket, and jump
             return ((4 if x > p+d else 0) | (8 if x < p+d else 0)
                 | (16 if m and t%512<48 else 0) | (32 if y >= 50 else 0))
@@ -207,17 +207,17 @@ class Player:
             if y > 55:
                 self._launch_hook(0)
                 # Apply super grapple hook parameters
-                self._hx = x
-                self._hy = 1
-                self._hook_len = ((y-1)<<8)
+                self._hx = boxed(x)
+                self._hy = boxed(1)
+                self._hook_len = boxed((y-1)<<8)
             # Horizongal roof walking, rocket, and fall/grapple.
             return ((4 if x > p+d else 0) | (8 if x < p+d else 0)
                 | (16 if m and t%256<5 else 0)
                 | (32 if (t%16 and int(self._air) or t%512<8) else 0))
         else: # Glow (grappling swing)
-            self._aim_ang = -52428
+            self._aim_ang = boxed(-52428)
             if y < 0:
-                self.mode = 12
+                self.mode = boxed(12)
             # Climb rope including when off screen so super powers work,
             # swing left/right towards center,
             # Fire rockets if monsters about, and
@@ -241,15 +241,15 @@ class Player:
         else:
             c = 63^(int(bU()) | int(bD())<<1 | int(bL())<<2 | int(bR())<<3
                 | int(bB())<<4 | int(bA())<<5)
-        self._c = c
+        self._c = boxed(c)
 
         # Update directional states
         l = c&4; r = c&8
         m = 0
         if l or r:
-            self.dir = (-1 if l else 1)
+            self.dir = boxed(-1 if l else 1)
             m = 1
-        self._moving = m
+        self._moving = boxed(m)
 
         # Normal Play modes
         if mode < 199:
@@ -270,8 +270,8 @@ class Player:
         elif mode == 199:
             self._tick_testing()
         # Update the viper friendly variables.
-        self.x = (int(self._x)>>8)
-        self.y = (int(self._y)>>8)
+        self.x = boxed(int(self._x)>>8)
+        self.y = boxed(int(self._y)>>8)
 
     @micropython.viper
     def _tick_play_ground(self, t: int):
@@ -286,38 +286,38 @@ class Player:
         if yf >= 16384 and not hard:
             if yf > 16384:
                 yf = 16384
-                self._y = yf
+                self._y = boxed(yf)
             grounded = 1
         else:
             grounded = (int(ch(x, y+1)) | cl | cr)
-        self._air = (0 if grounded else 1)
+        self._air = boxed(0 if grounded else 1)
         lwall = int(ch(x-1, y-3)) | cl
         rwall = int(ch(x+1, y-3)) | cr
         # Apply gravity and ground check
         if not grounded:
-            self._y = (yf + (yv>>(10 if self.space else 8)))
+            self._y = boxed(yf + (yv>>(10 if self.space else 8)))
         # Stop gravity when hit ground but keep some fall speed ready
-        self._y_vel = (32768 if grounded else yv + 2730)
+        self._y_vel = boxed(32768 if grounded else yv + 2730)
         # CONTROLS: Apply movement
         if t%3: # Movement
-            self._x = (xf + (-256 if c&4 and not lwall else
+            self._x = boxed(xf + (-256 if c&4 and not lwall else
                 256 if c&8 and not rwall else 0))
         if t%3==0 and not ch(x, y-3) and ((c&4 and lwall) or (c&8 and rwall)):
-            self._y = (yf-256) # Climbing
+            self._y = boxed(yf-256) # Climbing
         # CONTROLS: Apply jump - allow continual jump until falling begins
         if y < 0:
             topt = int(self._topt)
             topt += 1
             if topt > 120:
                 self.die(self.name + " flew too close to the sun!")
-            self._topt = topt
+            self._topt = boxed(topt)
         elif self._topt:
-            self._topt = 0
+            self._topt = boxed(0)
         if c&32 and y > -32 and (yv < 0 or grounded or self.space):
             if grounded and not ch(x, y-4): # detatch from ground grip
-                self._y = (yf-256)
+                self._y = boxed(yf-256)
                 play(worm_jump, 15)
-            self._y_vel = -52428
+            self._y_vel = boxed(-52428)
         # DEATH: Check for head smacking
         if ch(x, y-4) or (y < 2 and not hard):
             # Only actually die if the platform hit is largish
@@ -325,9 +325,9 @@ class Player:
             and ch(x, y-5) and ch(x, y-4) and ch(x-1, y-4) and ch(x+1, y-4)):
                 self.die(self.name + " face-planted the roof!")
             elif yv < 0:
-                self._y_vel = 0
+                self._y_vel = boxed(0)
             if y < 2:
-                self._y = 512
+                self._y = boxed(512)
 
         # Umby's rocket.
         ron = int(self.rocket_on)
@@ -342,22 +342,22 @@ class Player:
             ryv += 1 if self.space else 11 # Apply gravity
             # Update stored properties
             rx = rxf>>8; ry = ryf>>8
-            self.rocket_x = rx
-            self.rocket_y = ry
-            self._rocket_x = rxf
-            self._rocket_y = ryf
-            self._rocket_y_vel = ryv
+            self.rocket_x = boxed(rx)
+            self.rocket_y = boxed(ry)
+            self._rocket_x = boxed(rxf)
+            self._rocket_y = boxed(ryf)
+            self._rocket_y_vel = boxed(ryv)
             if b: # Create trail platform when activated
                 _draw_trail(self._tp.draw_tape, rx, ry, self._rdir)
-            self._trail = (1 if b else 0)
+            self._trail = boxed(1 if b else 0)
             # Defuse if fallen through ground or outer space
             if ry > 69 or (self.space and ry < -5) or not (
                     -30<=rx-int(self._tp.x[0])<=102):
-                self.rocket_on = 0
+                self.rocket_on = boxed(0)
             if ch(rx, ry): # Explode rocket if hit the ground
                 self.detonate(t)
         elif b==0:
-            self._hold = 0
+            self._hold = boxed(0)
 
         # Aiming and launching
         a_pow = int(self._aim_pow)
@@ -367,29 +367,29 @@ class Player:
             a_ang = int(self._aim_ang)
             if u | d:
                 a_ang += 1310 if u else -1310
-                self._aim_ang = a_ang
+                self._aim_ang = boxed(a_ang)
             if b and ron==0 and (not self._hold or a_pow > 256):
                 a_pow += 10
             # CONTROLS: Launch the rocket when button is released
             elif b==0 and ron==0 and a_pow > 256:
                 play(rocket_flight, 180)
-                self.rocket_on = 1
-                self._rocket_x = xf
-                self._rocket_y = yf-512
-                self.rocket_x = xf>>8
-                self.rocket_y = (yf+512)>>8
-                self._rocket_x_vel = (
+                self.rocket_on = boxed(1)
+                self._rocket_x = boxed(xf)
+                self._rocket_y = boxed(yf-512)
+                self.rocket_x = boxed(xf>>8)
+                self.rocket_y = boxed((yf+512)>>8)
+                self._rocket_x_vel = boxed(
                     (snco[((a_ang>>10)+200)%400]-128)*a_pow>>8)
-                self._rocket_y_vel = (
+                self._rocket_y_vel = boxed(
                     (snco[((a_ang>>10)-100)%400]-128)*a_pow>>8)
                 a_pow = 256
-                self._rdir = (1 if int(self._aim_x) > 0 else -1)
+                self._rdir = boxed(1 if int(self._aim_x) > 0 else -1)
                 # Wait until the rocket button is released before firing another
-                self._hold = 1
+                self._hold = boxed(1)
             # Resolve rocket aim to the x by y vector form
-            self._aim_x = ((snco[((a_ang>>10)+200)%400]-128)*a_pow//3360)
-            self._aim_y = ((snco[((a_ang>>10)-100)%400]-128)*a_pow//3360)
-            self._aim_pow = a_pow
+            self._aim_x = boxed((snco[((a_ang>>10)+200)%400]-128)*a_pow//3360)
+            self._aim_y = boxed((snco[((a_ang>>10)-100)%400]-128)*a_pow//3360)
+            self._aim_pow = boxed(a_pow)
 
     @micropython.viper
     def _launch_hook(self, angle: int):
@@ -402,7 +402,7 @@ class Player:
             angle = 60000
         elif angle < -60000:
             angle = -60000
-        self._hook_ang = angle
+        self._hook_ang = boxed(angle)
         # Find hook landing position
         xs = 128-snco[((angle>>10)+200)%400]
         ys = 128-snco[((angle>>10)-100)%400]
@@ -412,16 +412,16 @@ class Player:
             xh += xs
             yh += ys
         # Apply grapple hook parameters
-        self._hx = (xh>>8); self._hy = (yh>>8)
+        self._hx = boxed(xh>>8); self._hy = boxed(yh>>8)
         x1 = xl-xh; y1 = yl-yh
-        self._hook_len = int(floor(sqrt(x1*x1+y1*y1)))
+        self._hook_len = boxed(int(floor(sqrt(x1*x1+y1*y1))))
         # Now get the velocity in the grapple angle
         xv = int(self._x_vel)>>8; yv = int(self._y_vel)>>8
-        self._hook_vel = 0-(int(floor(sqrt(xv*xv+yv*yv)))*(1-xv*y1+yv*x1)
-            >>5)//(int(self._hook_len) or 1)
+        self._hook_vel = boxed(0-(int(floor(sqrt(xv*xv+yv*yv)))*(1-xv*y1+yv*x1)
+            >>5)//(int(self._hook_len) or 1))
         # Start normal grappling hook mode
-        self.mode = 11
-        self._hold = 1
+        self.mode = boxed(11)
+        self._hold = boxed(1)
         play(grapple_launch, 6)
 
     @micropython.viper
@@ -442,9 +442,9 @@ class Player:
         cr = int(ch(x+1, y))
         cu = int(ch(x, y+3))
         falling = 0 if (cd | cld | crd | cl | cr) else 1
-        self._air = falling
+        self._air = boxed(falling)
         if falling and not a:
-            self._hold = 0
+            self._hold = boxed(0)
         hold = int(self._hold)
         # CONTROLS: Grappling hook swing
         if mode == 11:
@@ -469,25 +469,25 @@ class Player:
                 vel = 0-vel
                 ang += vel*2
             elif not (falling or a): # Stick to ceiling if touched
-                self.mode = 12
-                self._x_vel = self._y_vel = 0
+                self.mode = boxed(12)
+                self._x_vel = self._y_vel = boxed(0)
             # Release grappling hook with button or within a second
             # when not connected to solid roof (if in hard mode).
             elif (hold==0 and a or (hy < 0 and t%_FPS==0 and self.hard)):
-                self.mode = 12
+                self.mode = boxed(12)
                 # Convert angular momentum to free falling momentum
-                self._x_vel = (
-                    (snco[((ang>>10)-100)%400]-128)*leng>>15)*vel
-                self._y_vel = 0-(
-                    (snco[((ang>>10)+200)%400]-128)*leng>>15)*vel
-                self._hold = 1
+                self._x_vel = boxed((
+                    (snco[((ang>>10)-100)%400]-128)*leng>>15)*vel)
+                self._y_vel = boxed(0-(
+                    (snco[((ang>>10)+200)%400]-128)*leng>>15)*vel)
+                self._hold = boxed(1)
             # Calculate the worm position
-            self._x = (hx<<8) + ((snco[((ang>>10)+200)%400]-128)*leng>>7)
-            self._y = (hy<<8) + ((snco[((ang>>10)-100)%400]-128)*leng>>7)
+            self._x = boxed((hx<<8) + ((snco[((ang>>10)+200)%400]-128)*leng>>7))
+            self._y = boxed((hy<<8) + ((snco[((ang>>10)-100)%400]-128)*leng>>7))
             # Update motion and position variables based on swing
-            self._hook_ang = ang+vel
-            self._hook_vel = vel
-            self._hook_len = leng
+            self._hook_ang = boxed(ang+vel)
+            self._hook_vel = boxed(vel)
+            self._hook_len = boxed(leng)
         elif mode == 12: # Clinging movement (without grappling hook)
             x_vel = int(self._x_vel); y_vel = int(self._y_vel)
             # CONTROLS: Activate hook
@@ -498,7 +498,7 @@ class Player:
             elif falling or a:
                 if not falling:
                     x_vel = -32768 if l else 32768 if r else 0
-                    self._hold = 1
+                    self._hold = boxed(1)
                 # Apply gravity to vertical speed
                 y_vel += 256 if self.space else 1638
                 # Update positions with momentum
@@ -507,7 +507,7 @@ class Player:
             else:
                 # Stop falling when attached to roof
                 y_vel = 0
-            self._x_vel = x_vel; self._y_vel = y_vel
+            self._x_vel = boxed(x_vel); self._y_vel = boxed(y_vel)
             # CONTROLS: Apply movement
             if t%2 and y < 64:
                 clu = int(ch(x-1, y+3))
@@ -522,7 +522,7 @@ class Player:
                 yf += 256 if descend else -256 if climb else 0
             if yf >= 16384 and not self.hard:
                 yf = 0 # abyss wraps to roof (easy mode)
-            self._x = xf; self._y = yf
+            self._x = boxed(xf); self._y = boxed(yf)
 
         # Glow's rocket.
         # Apply rocket dynamics if it is active
@@ -539,15 +539,15 @@ class Player:
                 ryv = ryv * 9 // 10
             # Update stored properties
             rx = rxf>>8; ry = ryf>>8
-            self.rocket_x = rx
-            self.rocket_y = ry
-            self._rocket_x = rxf
-            self._rocket_y = ryf
-            self._rocket_x_vel = rxv
-            self._rocket_y_vel = ryv
+            self.rocket_x = boxed(rx)
+            self.rocket_y = boxed(ry)
+            self._rocket_x = boxed(rxf)
+            self._rocket_y = boxed(ryf)
+            self._rocket_x_vel = boxed(rxv)
+            self._rocket_y_vel = boxed(ryv)
             # Defuse if out of range
             if not (80>=ry>=-1) or not (-30<=rx-int(self._tp.x[0])<=102):
-                self.rocket_on = 0
+                self.rocket_on = boxed(0)
             if ch(rx, ry): # Explode rocket if hit the ground
                 self.detonate(t)
 
@@ -562,31 +562,31 @@ class Player:
                 # Cap the aim angle
                 a_ang = (-131072 if a_ang < -131072 else
                     0 if a_ang > 0 else a_ang)
-                self._aim_ang = a_ang
+                self._aim_ang = boxed(a_ang)
             if b: # Power rocket
                 a_pow += 8
             # CONTROLS: Launch the rocket when button is released
             elif not b and a_pow > 256:
                 play(rocket_flight, 180)
-                self.rocket_on = 1
-                self._rocket_x = xf
-                self._rocket_y = yf+512
-                self.rocket_x = xf>>8
-                self.rocket_y = (yf+512)>>8
-                self._rocket_x_vel = (
-                    (snco[((a_ang>>10)+200)%400]-128)*a_pow>>8)*dr
-                self._rocket_y_vel = (
+                self.rocket_on = boxed(1)
+                self._rocket_x = boxed(xf)
+                self._rocket_y = boxed(yf+512)
+                self.rocket_x = boxed(xf>>8)
+                self.rocket_y = boxed((yf+512)>>8)
+                self._rocket_x_vel = boxed((
+                    (snco[((a_ang>>10)+200)%400]-128)*a_pow>>8)*dr)
+                self._rocket_y_vel = boxed(
                     (snco[((a_ang>>10)-100)%400]-128)*a_pow>>8)
                 a_pow = 256
-                self._rdir = dr
+                self._rdir = boxed(dr)
             # Resolve roscket aim to the x by y vector form
-            self._aim_x = (
-                (snco[((a_ang>>10)+200)%400]-128)*a_pow//3360)*dr
-            self._aim_y = ((snco[((a_ang>>10)-100)%400]-128)*a_pow//3360)
-            self._aim_pow = a_pow
+            self._aim_x = boxed((
+                (snco[((a_ang>>10)+200)%400]-128)*a_pow//3360)*dr)
+            self._aim_y = boxed((snco[((a_ang>>10)-100)%400]-128)*a_pow//3360)
+            self._aim_pow = boxed(a_pow)
         aim_x = int(self._aim_x)
         if (l | r) and aim_x*dr > 0:
-            self._aim_x = 0-aim_x
+            self._aim_x = boxed(0-aim_x)
 
     @micropython.viper
     def _tick_respawn(self):
@@ -612,19 +612,19 @@ class Player:
                     + " \n \n Continue? \n " + str(cont//60), 3)
             else:
                 reset()
-        self._continue = cont-1
+        self._continue = boxed(cont-1)
         if cacc==0 and c&(16|32)==0:
             cacc = 1
         elif cacc==1 and c&(16|32):
             tape.clear_overlay()
             tape.message(0, self._death_message, 3)
             cacc = 2
-        self._cacc = cacc
+        self._cacc = boxed(cacc)
 
         # Move player towards the respawn location
         if xf//256 != rex//256 or cacc != 2:
-            self._x = xf + (256 if xf<rex else -256 if xf>rex else 0)
-            self._y = (yf + 0 if (yf>>8) == 20 else
+            self._x = boxed(xf + (256 if xf<rex else -256 if xf>rex else 0))
+            self._y = boxed(yf + 0 if (yf>>8) == 20 else
                 yf+256 if (yf>>8) < 20 else yf-256)
             @micropython.viper
             def fill(x: int, oY: int) -> int:
@@ -644,15 +644,15 @@ class Player:
     def revive(self):
         tape = self._tp
         # Cancel any rocket powering
-        self._aim_pow = 256
+        self._aim_pow = boxed(256)
         # Hide any death message
         tape.clear_overlay()
         # Return to normal play modes
         if int(self.mode) == 201:
-            self.mode = 0
+            self.mode = boxed(0)
         else:
             # Shoot hook straight up
-            self._x_vel = self._y_vel = 0
+            self._x_vel = self._y_vel = boxed(0)
             self._launch_hook(0)
         tape.write(1, "DONT GIVE UP!", int(tape.midx[0])+8, 26)
 

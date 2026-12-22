@@ -1,5 +1,5 @@
 
-from engine_draw import front_fb
+from engine_draw import back_fb
 from engine import tick, fps_limit
 from framebuf import FrameBuffer, MONO_VLSB, RGB565
 while not tick():
@@ -56,7 +56,7 @@ class Grayscale:
 
     @micropython.native
     def update(self):
-        fb = front_fb()
+        fb = back_fb() # The front buffer is already being sent to the screen
         fb.fill(0)
 
         fb.blit(self._fb_borders, 0, -20, -1, text)

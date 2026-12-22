@@ -1,23 +1,32 @@
 import engine_audio
-from engine_resources import ToneSoundResource
+from machine import PWM, Pin
 
-tone = ToneSoundResource()
-tone.frequency = 0
-
+# Drive the speaker directly with a square wave, as on the original Thumby.
+# The engine's own tones are sine waves, which this small speaker plays
+# quietly and muffled, as it relies on the overtones of a square wave.
+# This is safe as long as nothing is played through engine_audio.
+_OFF = const(0)
+_ON = const(32767)
+_spkr = PWM(Pin(23))
+_duty = _spkr.duty_u16
 @micropython.native
 def _speaker(freq):
     try:
-        tone.frequency = freq
-        engine_audio.play(tone, 0, False)
+        _spkr.freq(freq)
     except ValueError:
         pass # ignore out of bound frequencies
+@micropython.native
+def _audio(duty):
+    # Follow the system volume (cubed, as loudness rises quickly with duty)
+    v = engine_audio.get_volume()
+    _duty(int(duty*v*v*v))
 try:
     with open("/thumby.cfg", "r") as f:
         if "audioenabled,0" in f.read():
-            _speaker = int # Disable audio
+            _audio = int # Disable audio
 except OSError:
     pass
-
+_duty(_OFF)
 _signal = None
 _duration = _t = 0
 _no_interupt = False
@@ -28,9 +37,10 @@ def audio_tick():
     if _t == _duration:
         return
     _signal(_t)
+    _audio(_ON)
     _t += 1
     if _t == _duration:
-        _speaker(0)
+        _audio(_OFF)
 
 @micropython.native
 def play(sound, duration, no_interupt=False):
